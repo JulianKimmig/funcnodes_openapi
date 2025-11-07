@@ -1,0 +1,44 @@
+[project]
+name = "funcnodes-openapi"
+version = "1.0.0"
+description = "funcnodes-openapi is a funcnodes module"
+authors = []
+readme = "README.md"
+license = "AGPL-3.0"
+
+requires-python = ">=3.11"
+dependencies = [
+     "funcnodes>=1.0.0",
+    ]
+
+[project.urls]
+homepage  = "https://pypi.org/project/funcnodes"
+source  = "https://github.com/Linkdlab/funcnodes"
+tracker  = "https://github.com/Linkdlab/funcnodes/issues"
+download = "https://pypi.org/project/funcnodes-openapi/#files"
+
+
+[dependency-groups]
+dev = [
+    "pre-commit",
+    "pytest",
+    "pytest-funcnodes",
+]
+
+
+
+[project.entry-points."funcnodes.module"]
+module = "funcnodes_openapi"
+shelf = "funcnodes_openapi:NODE_SHELF"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/funcnodes_openapi"]
+
+[tool.uv.workspace]
+members = [
+    "*",
+]
