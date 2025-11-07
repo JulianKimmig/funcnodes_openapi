@@ -2,7 +2,7 @@
 name = "funcnodes-openapi"
 version = "1.0.0"
 description = "funcnodes-openapi is a funcnodes module"
-authors = []
+
 readme = "README.md"
 license = "AGPL-3.0"
 
@@ -11,10 +11,14 @@ dependencies = [
      "funcnodes>=1.0.0",
     ]
 
+[[project.authors]]
+name = "Julian Kimmig"
+email = "julian.kimmig@linkdlab.de"
+
 [project.urls]
 homepage  = "https://pypi.org/project/funcnodes"
-source  = "https://github.com/Linkdlab/funcnodes"
-tracker  = "https://github.com/Linkdlab/funcnodes/issues"
+source  = "https://github.com/Linkdlab/funcnodes_openapi"
+tracker  = "https://github.com/Linkdlab/funcnodes_openapi/issues"
 download = "https://pypi.org/project/funcnodes-openapi/#files"
 
 
