@@ -1,0 +1,596 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Example Utility API",
+        "description": "A tiny example server demonstrating FastAPI with an auto-generated OpenAPI schema.",
+        "termsOfService": "https://example.com/terms",
+        "contact": {
+            "name": "API Support",
+            "url": "https://example.com/support",
+            "email": "support@example.com"
+        },
+        "license": {
+            "name": "MIT",
+            "url": "https://opensource.org/licenses/MIT"
+        },
+        "version": "0.1.0"
+    },
+    "paths": {
+        "/health": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Health",
+                "description": "Basic liveness/health endpoint.",
+                "operationId": "health_health_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HealthResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ]
+            }
+        },
+        "/math/add": {
+            "post": {
+                "tags": [
+                    "Math"
+                ],
+                "summary": "Add",
+                "description": "Add two numbers.",
+                "operationId": "add_math_add_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AddResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ]
+            }
+        },
+        "/text/reverse": {
+            "post": {
+                "tags": [
+                    "Text"
+                ],
+                "summary": "Reverse Text",
+                "description": "Reverse a string.",
+                "operationId": "reverse_text_text_reverse_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TextRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReverseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ]
+            }
+        },
+        "/text/wordcount": {
+            "post": {
+                "tags": [
+                    "Text"
+                ],
+                "summary": "Wordcount",
+                "description": "Return basic counts for the given text.",
+                "operationId": "wordcount_text_wordcount_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TextRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WordCountResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ]
+            }
+        },
+        "/utils/uuid": {
+            "get": {
+                "tags": [
+                    "Utils"
+                ],
+                "summary": "Make Uuids",
+                "description": "Generate one or more UUID v4s.",
+                "operationId": "make_uuids_utils_uuid_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "count",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "description": "How many UUID v4s to generate (1-100).",
+                            "default": 1,
+                            "title": "Count"
+                        },
+                        "description": "How many UUID v4s to generate (1-100)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UUIDsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/time/now": {
+            "get": {
+                "tags": [
+                    "Utils"
+                ],
+                "summary": "Time Now",
+                "description": "Current time in UTC, as ISO 8601 and epoch seconds.",
+                "operationId": "time_now_time_now_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TimeNowResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ]
+            }
+        },
+        "/echo/{echo}/{n}": {
+            "get": {
+                "summary": "Echo",
+                "description": "Echo the given string.",
+                "operationId": "echo_echo__echo___n__get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "echo",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Echo"
+                        }
+                    },
+                    {
+                        "name": "n",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "title": "N"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string",
+                                    "title": "Response Echo Echo  Echo   N  Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/echo/{echo}/reverse": {
+            "get": {
+                "summary": "Reverse Echo",
+                "description": "Reverse the given string.",
+                "operationId": "reverse_echo_echo__echo__reverse_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "echo",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Echo"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string",
+                                    "title": "Response Reverse Echo Echo  Echo  Reverse Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "AddRequest": {
+                "properties": {
+                    "a": {
+                        "type": "number",
+                        "title": "A",
+                        "description": "First addend."
+                    },
+                    "b": {
+                        "type": "number",
+                        "title": "B",
+                        "description": "Second addend."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "a",
+                    "b"
+                ],
+                "title": "AddRequest"
+            },
+            "AddResponse": {
+                "properties": {
+                    "result": {
+                        "type": "number",
+                        "title": "Result",
+                        "description": "Sum of 'a' and 'b'."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "result"
+                ],
+                "title": "AddResponse"
+            },
+            "HTTPValidationError": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        },
+                        "type": "array",
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "title": "HTTPValidationError"
+            },
+            "HealthResponse": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "title": "Status",
+                        "description": "Overall service status, typically 'ok'."
+                    },
+                    "uptime_seconds": {
+                        "type": "number",
+                        "title": "Uptime Seconds",
+                        "description": "Approximate process uptime in seconds."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "status",
+                    "uptime_seconds"
+                ],
+                "title": "HealthResponse"
+            },
+            "ReverseResponse": {
+                "properties": {
+                    "reversed": {
+                        "type": "string",
+                        "title": "Reversed",
+                        "description": "Reversed text."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "reversed"
+                ],
+                "title": "ReverseResponse"
+            },
+            "TextRequest": {
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "minLength": 0,
+                        "title": "Text",
+                        "description": "Input text."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "text"
+                ],
+                "title": "TextRequest"
+            },
+            "TimeNowResponse": {
+                "properties": {
+                    "iso8601": {
+                        "type": "string",
+                        "title": "Iso8601",
+                        "description": "Current UTC time in ISO 8601 format."
+                    },
+                    "epoch_seconds": {
+                        "type": "number",
+                        "title": "Epoch Seconds",
+                        "description": "Current time as Unix epoch seconds."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "iso8601",
+                    "epoch_seconds"
+                ],
+                "title": "TimeNowResponse"
+            },
+            "UUIDsResponse": {
+                "properties": {
+                    "uuids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Uuids",
+                        "description": "List of generated UUID v4 strings."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "uuids"
+                ],
+                "title": "UUIDsResponse"
+            },
+            "ValidationError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Location"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Error Type"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "ValidationError"
+            },
+            "WordCountResponse": {
+                "properties": {
+                    "words": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Words",
+                        "description": "Number of whitespace-delimited words."
+                    },
+                    "characters": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Characters",
+                        "description": "Number of characters."
+                    },
+                    "lines": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Lines",
+                        "description": "Number of lines."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "words",
+                    "characters",
+                    "lines"
+                ],
+                "title": "WordCountResponse"
+            }
+        },
+        "securitySchemes": {
+            "HTTPBearer": {
+                "type": "http",
+                "scheme": "bearer"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Health",
+            "description": "Service health and readiness checks."
+        },
+        {
+            "name": "Math",
+            "description": "Simple math utilities."
+        },
+        {
+            "name": "Text",
+            "description": "Text utilities and analysis."
+        },
+        {
+            "name": "Utils",
+            "description": "Utility helpers (UUIDs, time, etc.)."
+        },
+        {
+            "name": "Schema",
+            "description": "OpenAPI schema in JSON or YAML."
+        }
+    ]
+}
