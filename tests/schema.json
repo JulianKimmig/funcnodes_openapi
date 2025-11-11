@@ -264,6 +264,235 @@
                 ]
             }
         },
+        "/files/inspect": {
+            "post": {
+                "tags": [
+                    "Files"
+                ],
+                "summary": "Inspect File",
+                "description": "Accept a file upload and return metadata plus a short preview.",
+                "operationId": "inspect_file_files_inspect_post",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Body_inspect_file_files_inspect_post"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FileInfoResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ]
+            }
+        },
+        "/media/tone": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Generate Tone",
+                "description": "Return an on-the-fly generated sine wave as WAV audio.",
+                "operationId": "generate_tone_media_tone_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "frequency",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 5000,
+                            "minimum": 50,
+                            "description": "Frequency of the generated tone in Hz (50-5000).",
+                            "default": 440,
+                            "title": "Frequency"
+                        },
+                        "description": "Frequency of the generated tone in Hz (50-5000)."
+                    },
+                    {
+                        "name": "duration",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "number",
+                            "maximum": 5.0,
+                            "minimum": 0.1,
+                            "description": "Duration of the tone in seconds (0.1-5).",
+                            "default": 1.5,
+                            "title": "Duration"
+                        },
+                        "description": "Duration of the tone in seconds (0.1-5)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Generated sine wave tone returned as WAV audio.",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            },
+                            "audio/wav": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/media/placeholder": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Placeholder Image",
+                "description": "Return a solid-color PNG (1×1 pixel) useful for testing binary downloads.",
+                "operationId": "placeholder_image_media_placeholder_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "color",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "description": "Named CSS color or 6-digit hex code (e.g. #ff00aa).",
+                            "default": "#3498db",
+                            "title": "Color"
+                        },
+                        "description": "Named CSS color or 6-digit hex code (e.g. #ff00aa)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Solid-color PNG preview block.",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/stream/random": {
+            "get": {
+                "tags": [
+                    "Streaming"
+                ],
+                "summary": "Random Number Stream",
+                "description": "Stream random numbers via Server-Sent Events at two-second intervals.",
+                "operationId": "random_number_stream_stream_random_get",
+                "security": [
+                    {
+                        "HTTPBearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "count",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 30,
+                            "minimum": 1,
+                            "description": "How many random values to emit (one every 2 seconds).",
+                            "default": 5,
+                            "title": "Count"
+                        },
+                        "description": "How many random values to emit (one every 2 seconds)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Server-sent events stream containing random numbers.",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            },
+                            "text/event-stream": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/echo/{echo}/{n}": {
             "get": {
                 "summary": "Echo",
@@ -401,6 +630,72 @@
                     "result"
                 ],
                 "title": "AddResponse"
+            },
+            "Body_inspect_file_files_inspect_post": {
+                "properties": {
+                    "upload": {
+                        "type": "string",
+                        "format": "binary",
+                        "title": "Upload",
+                        "description": "File to inspect (any content type)."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "upload"
+                ],
+                "title": "Body_inspect_file_files_inspect_post"
+            },
+            "FileInfoResponse": {
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "title": "Filename",
+                        "description": "Original filename reported by the client."
+                    },
+                    "content_type": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Content Type",
+                        "description": "Content type hinted by the client (if provided)."
+                    },
+                    "size_bytes": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Size Bytes",
+                        "description": "Total payload size in bytes."
+                    },
+                    "sha256": {
+                        "type": "string",
+                        "title": "Sha256",
+                        "description": "SHA-256 checksum of the uploaded data."
+                    },
+                    "preview": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Preview",
+                        "description": "Small UTF-8 preview of the data (non-text bytes are replaced)."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "filename",
+                    "size_bytes",
+                    "sha256"
+                ],
+                "title": "FileInfoResponse"
             },
             "HTTPValidationError": {
                 "properties": {
@@ -587,6 +882,18 @@
         {
             "name": "Utils",
             "description": "Utility helpers (UUIDs, time, etc.)."
+        },
+        {
+            "name": "Files",
+            "description": "File upload and inspection helpers."
+        },
+        {
+            "name": "Media",
+            "description": "Endpoints returning audio or image payloads."
+        },
+        {
+            "name": "Streaming",
+            "description": "Server-sent streaming examples."
         },
         {
             "name": "Schema",
