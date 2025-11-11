@@ -34,15 +34,13 @@ def _sanitize_operation_id(method: str, path: str, operation_id: Optional[str]) 
     return f"{method}_{path_part}"
 
 
-def _collect_parameters(path_item: dict, op: dict) -> list[dict]:
+def _collect_parameters(path_item: dict, op: dict, resolver) -> list[dict]:
     """Merge path-level and operation-level parameters (operation overrides by name+in)."""
     merged: dict[tuple[str, str], dict] = {}
     for p in (path_item.get("parameters") or []) + (op.get("parameters") or []):
         if "$ref" in p:
-            name, loc = p.get("name", ""), p.get("in", "")
-            merged[(name, loc)] = p
-        else:
-            merged[(p["name"], p["in"])] = p
+            p = resolver(p["$ref"])
+        merged[(p["name"], p["in"])] = p
     return list(merged.values())
 
 
@@ -53,7 +51,7 @@ def _ref_name(ref: str) -> str:
 
 
 def _py_type_from_schema(schema: dict) -> str:
-    """Very small mapper for parameter schemas."""
+    """Map OpenAPI schema types to Python types."""
     t = (schema or {}).get("type")
     if t == "integer":
         return "int"
@@ -61,13 +59,17 @@ def _py_type_from_schema(schema: dict) -> str:
         return "float"
     if t == "boolean":
         return "bool"
-    # strings (incl. enums) default to str
+    if t == "string":
+        # Could enhance with enum support: Literal[...] for small enums
+        return "str"
+    if t == "array":
+        items = schema.get("items", {})
+        item_type = _py_type_from_schema(items) if items else "Any"
+        return f"list[{item_type}]"
+    if t == "object":
+        return "dict"
+    # Default to str for unknown types
     return "str"
-
-
-def _status_class_name(op_id: str, status_code: str) -> str:
-    # e.g. add_math_add_post + "200" -> AddMathAddPostResponse200
-    return f"{_camel(op_id)}Response{status_code}"
 
 
 def _camel(s: str) -> str:
@@ -95,6 +97,14 @@ class SchemaParser:
             return f"{schemes[0]}://{host}{base_path}".rstrip("/")
         return self._base_url
 
+    def _resolve_ref(self, ref: str) -> dict:
+        """Resolve a local $ref to its target object."""
+        assert ref.startswith("#/"), f"only local $ref supported: {ref}"
+        obj: Any = self.schema_json
+        for part in ref.lstrip("#/").split("/"):
+            obj = obj[part]
+        return obj
+
     # ---------- public entry ----------
     def write_schema(self, file: Path) -> None:
         """
@@ -117,11 +127,11 @@ class SchemaParser:
             f.write("from funcnodes_pydantic import PydanticUnpacker\n")
             f.write("import funcnodes as fn\n")
             f.write("from urllib.parse import quote\n")
-            f.write("import json\n")
+            f.write("import json  # for response parsing\n")
             f.write("from asynctoolkit.defaults.http import HTTPTool\n\n")
             f.write(_RUNTIME_HELPERS)
             f.write(f"BASE_URL: str = '{self.base_url()}'\n")
-            f.write(f"DEFAULT_HEADERS: dict[str, str] = json.loads('{json.dumps(self.default_headers, indent=2)}')\n")
+            f.write(f"DEFAULT_HEADERS: dict[str, str] = {self.default_headers!r}\n")
 
 
             # emit per-operation wrappers + functions
@@ -136,8 +146,7 @@ class SchemaParser:
 
         # try to ruff format the file
         try:
-            
-            subprocess.run([sys.executable, "-m", "ruff", "format", file], check=True)
+            subprocess.run([sys.executable, "-m", "ruff", "format", str(file)], check=True)
         except Exception:
             pass
 
@@ -170,7 +179,7 @@ class SchemaParser:
 
             op_id = _sanitize_operation_id(method, raw_path, op.get("operationId"))
             req_model = self._request_body_model(op)
-            params = _collect_parameters(path_item, op)
+            params = _collect_parameters(path_item, op, self._resolve_ref)
             responses = self._responses(op)
 
             methods.append(
@@ -190,17 +199,31 @@ class SchemaParser:
 
     def _request_body_model(self, op: dict) -> Optional[str]:
         body = op.get("requestBody") or {}
+        if "$ref" in body:
+            body = self._resolve_ref(body["$ref"])
         content = (body.get("content") or {}).get("application/json") or {}
         schema = content.get("schema") or {}
         if "$ref" in schema:
             return _ref_name(schema["$ref"])
-        return None  # keep it simple: only $ref JSON bodies
+        elif "type" in schema:
+            # Handle inline schemas with primitive types
+            return _py_type_from_schema(schema)
+        elif schema:  # Non-empty inline object schema
+            return "dict"  # Could be enhanced to generate inline models
+        return None
 
     def _responses(self, op: dict) -> list[dict]:
         out: list[dict] = []
         for status, resp in (op.get("responses") or {}).items():
-            content = (resp.get("content") or {}).get("application/json") or {}
-            schema = content.get("schema") or {}
+            # Resolve response-level $ref first
+            if "$ref" in resp:
+                resp = self._resolve_ref(resp["$ref"])
+            
+            content = resp.get("content") or {}
+            # Prefer application/json, otherwise pick the first media type
+            media = "application/json" if "application/json" in content else next(iter(content), None)
+            schema = (content.get(media) or {}).get("schema") or {} if media else {}
+            
             model = None
             if "$ref" in schema:
                 model = _ref_name(schema["$ref"])
@@ -208,39 +231,29 @@ class SchemaParser:
                 model = _py_type_from_schema(schema)
             else:
                 model = "dict"
-            # if there is no JSON body or inline schema, we fall back to 'dict'
-            out.append({"status": str(status), "model": model or "dict"})
+            out.append({"status": str(status), "model": model})
         return out
 
     # ---------- code emission ----------
     def _emit_response_wrappers(self, m: dict) -> str:
         op_id = m["op_id"]
-        class_lines = []
         union_members = []
 
         for r in m["responses"]:
-            # status = r["status"]
             model = r["model"]
-            # cls_name = _status_class_name(op_id, status)
             union_members.append(model)
-            # class_lines.append(f"{cls_name} = {model}")
 
-            # class_lines.append(f"class {cls_name}({model}):")
-            # class_lines.append(f"    status_code: Literal[{status}] = {status}")
-            # name the payload field consistently:
-            # class_lines.append(f"    content: {model}")
-            # class_lines.append("")
+        # De-duplicate union members while preserving order
+        union_members = list(dict.fromkeys(union_members))
 
-        # combined alias with discriminator on 'status_code'
+        # combined alias
         alias_name = f"{_camel(op_id)}Response"
         if len(union_members) == 1:
             annotated = f"{alias_name} = {union_members[0]}"
         else:
             annotated = f"{alias_name} = Union[{', '.join(union_members)}]"
 
-        return "\n"+"\n".join(
-            # class_lines + 
-            [annotated, ""])
+        return "\n" + "\n".join([annotated, ""])
 
     def _emit_function(self, m: dict,add_node_decorator: bool = True,unpack_input_levels: int = -1,unpack_output_levels: int = -1) -> str:
         op_id = m["op_id"]
@@ -300,14 +313,17 @@ class SchemaParser:
         url_expr = "(base_url or BASE_URL).rstrip('/') + '" + path + "'"
         for orig_name, *_ in path_params:
             v = _snake(orig_name)
+            # Replace {param} with proper interpolation without extra slashes
             url_expr = url_expr.replace(
                 "{" + orig_name + "}",
-                "' + quote(str(" + v + ")) + '",
+                "' + quote(str(" + v + ")) + '"
             )
         build_path_lines = [f"url = {url_expr}"]
 
-      
-        build_path_lines.append("headers = {**DEFAULT_HEADERS, **(headers or {})}")
+        # Build headers with proper defaults
+        build_path_lines.append("headers = {'Accept': 'application/json', **DEFAULT_HEADERS, **(headers or {})}")
+        if req_model:
+            build_path_lines.append("headers.setdefault('Content-Type', 'application/json')")
 
         # query dict
         if query_params:
@@ -329,15 +345,28 @@ class SchemaParser:
         for r in m["responses"]:
             status = r["status"]
             model = r["model"]
-            wrapper = _status_class_name(op_id, status)
-            if model == "dict":
+            if model in ["str", "int", "float", "bool"]:
+                # For primitive types, return the parsed JSON value or text
                 decode_lines += [
                     f"if _status == {status}:",
-                    f"    return _json",
+                    f"    if _json is not None:",
+                    f"        return _json",
+                    f"    elif _text:",
+                    f"        return _text",
+                    f"    else:",
+                    f"        return None",
+                ]
+            elif model == "dict":
+                decode_lines += [
+                    f"if _status == {status}:",
+                    f"    return _json if _json is not None else {{}}",
                 ]
             else:
+                # Pydantic models require JSON
                 decode_lines += [
                     f"if _status == {status}:",
+                    f"    if _json is None:",
+                    f"        raise ValueError(f'Expected JSON response but got: {{_text[:200]}}')",
                     f"    return _model_validate({model}, _json)",
                 ]
         decode_lines.append(
@@ -361,8 +390,10 @@ class SchemaParser:
         fn.append("    async with await HTTPTool().run(url=url, method=method, params=params, json=json_body, timeout=timeout, headers=headers) as resp:")
         fn.append("        _status = await resp.status()")
         fn.append("        _text = await resp.text()")
-        fn.append("        try: _json = await resp.json()")
-        fn.append("        except Exception as e: _json = None")
+        fn.append("        try:")
+        fn.append("            _json = json.loads(_text) if _text else None")
+        fn.append("        except Exception:")
+        fn.append("            _json = None")
 
         fn += [f"    {line}" for line in decode_lines]
         return "\n".join(fn) + "\n"
