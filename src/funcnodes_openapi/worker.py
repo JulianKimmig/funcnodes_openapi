@@ -1,10 +1,13 @@
-from typing import Callable
+import sys
+import types
+from typing import Callable, Optional
 import funcnodes as fn
 from funcnodes_core.nodemaker import (
     NodeClassMixinInstanceNodeFunction,
     instance_nodefunction,
 )
 from funcnodes_worker import FuncNodesExternalWorker, ExternalWorkerConfig
+from funcnodes_core import Shelf
 from pydantic import Field
 import requests
 import yaml
@@ -13,7 +16,63 @@ from functools import wraps
 import inspect
 from pathlib import Path
 from urllib.parse import urlparse
-from .apiparser import build_api_functions
+from .apiparser import SchemaParser
+import re
+import keyword
+import builtins
+import unicodedata
+import gc
+import importlib
+from weakref import ref
+from funcnodes_core import FUNCNODES_LOGGER
+
+
+def to_module_name(s: object, max_len: int = 64) -> str:
+    """
+    Convert any string (URL, filename, etc.) into a valid Python module name.
+
+    - Lowercase, ASCII-only.
+    - Only [a-z0-9_], with runs of junk collapsed to a single underscore.
+    - Never empty; never starts with a digit (prefixed with '_').
+    - If it equals a Python keyword or builtin name, append '_' to avoid conflicts.
+    - Truncated to `max_len` characters (default 64).
+
+    Examples:
+        to_module_name("Hello, World!")        -> "hello_world"
+        to_module_name("https://ex.am/ple?q=1")-> "https_ex_am_ple_q_1"
+        to_module_name("123class")             -> "_123class"
+        to_module_name("class")                -> "class_"
+    """
+    # Coerce to str and strip accents to plain ASCII
+    text = (
+        unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode("ascii")
+    )
+    name = text.strip().lower()
+
+    # Replace non [a-z0-9_] with underscores, then collapse repeats
+    name = re.sub(r"[^a-z0-9_]+", "_", name)
+    name = re.sub(r"_+", "_", name).strip("_")
+
+    # Ensure non-empty and not starting with a digit
+    if not name:
+        raise ValueError(f"Invalid module name: {s}")
+    if name[0].isdigit():
+        name = "_" + name
+
+    # Avoid keywords and builtins
+    if keyword.iskeyword(name) or name in {"async", "await"}:
+        name += "_"
+    if hasattr(builtins, name):
+        name += "_"
+
+    # Enforce max length, keep it valid after trimming
+    name = name[:max_len].rstrip("_")
+    if not name:
+        raise ValueError(f"Invalid module name: {s}")
+    if name[0].isdigit():
+        name = "_" + name
+
+    return name
 
 
 class OpenapiWorkerConfig(ExternalWorkerConfig):
@@ -23,6 +82,9 @@ class OpenapiWorkerConfig(ExternalWorkerConfig):
 
     schema_url: str = Field(default="")
     api_url: str = Field(default="")
+    bearer_token: str = Field(default="")
+
+    additional_headers: dict = Field(default={})
 
 
 class OpenapiWorker(FuncNodesExternalWorker):
@@ -32,10 +94,11 @@ class OpenapiWorker(FuncNodesExternalWorker):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.api_module is None:
+            self._try_load_api_module()
 
     def post_config_update(self):
         if self.config.schema_url:
-            print(f"Schema URL: {self.config.schema_url}")
             if not self.config.api_url:
                 # no api url, use schema url parent folder
                 api_url = urlparse(self.config.schema_url)
@@ -43,6 +106,7 @@ class OpenapiWorker(FuncNodesExternalWorker):
                 self.config.api_url = api_url.scheme + "://" + api_url.netloc + path
             # download the schema yan be json or yaml
             response = requests.get(self.config.schema_url)
+
             schema = None
             try:
                 schema = yaml.safe_load(response.text)
@@ -57,62 +121,68 @@ class OpenapiWorker(FuncNodesExternalWorker):
                 raise ValueError(
                     f"Failed to download schema from {self.config.schema_url}"
                 )
+            parser_data={
+                "prefix": self.uuid,
+                "base_url": self.config.api_url,
+                "default_headers": {}, # will be filled by the parser
+            }
+            if self.config.bearer_token:
+                parser_data["default_headers"]["Authorization"] = f"Bearer {self.config.bearer_token}"
+           
+            code_str = SchemaParser(schema, **parser_data).get_code(formatting=False)
+            with open(self.data_path / "openapi_client.py", "w", encoding="utf-8") as f:
+                f.write(code_str)
+            self._try_load_api_module()
 
-            api_functions = build_api_functions(
-                schema,
-                split_inputs=True,
-                split_outputs=True,
-                base_url=self.config.api_url,
+    def _try_load_api_module(self):
+        try:
+            code_str = (self.data_path / "openapi_client.py").read_text(encoding="utf-8")
+            modulename = "openapi_client_" + to_module_name(self.config.schema_url)
+            mod = types.ModuleType(modulename)
+            sys.modules[mod.__name__] = (
+                mod  # again, helpful for nested imports inside the code
             )
-            flat_api_functions = {}
-
-            def flatten_funcs(apidict: dict, prefix: str = ""):
-                for key, value in apidict.items():
-                    if isinstance(value, dict):
-                        flatten_funcs(value, f"{prefix}{key}_")
-                    else:
-                        flat_api_functions[f"{prefix}{key}"] = value
-
-            flatten_funcs(api_functions)
-
-            def make_instance_nodefunction(value: Callable):
-                @wraps(value)
-                def _self_f(self, *args, **kwargs):
-                    return value(*args, **kwargs)
-
-                # add self to the signature
-                _self_f.__signature__ = _self_f.__signature__.replace(
-                    parameters=[
-                        inspect.Parameter(
-                            name="self",
-                            kind=inspect.Parameter.POSITIONAL_OR_KEYWORD,
-                            annotation=type(self),
-                        ),
-                        *_self_f.__signature__.parameters.values(),
-                    ]
-                )
-
-                return instance_nodefunction()(_self_f)
-
-            for key, value in flat_api_functions.items():
-                print(f"Adding node {key}")
-                f = make_instance_nodefunction(value)
-                func_name = value.__name__
-                return_type = value.__annotations__["return"]
-                fn.add_type(
-                    return_type, self.config.schema_url + "_" + return_type.__name__
-                )
-
-                insfunc = NodeClassMixinInstanceNodeFunction(self, f)
-                self._instance_node_functions[func_name] = insfunc
-                setattr(
-                    self,
-                    func_name,
-                    insfunc,
-                )
-                insfunc.create_node()
-
+            exec(compile(code_str, mod.__name__ + ".py", "exec"), mod.__dict__)
+            self.api_module = mod
             self.emit("nodes_update")
+        except Exception as exc:
+            FUNCNODES_LOGGER.exception(exc)
+
+    def get_nodeshelf(self) -> Optional[Shelf]:
+        mod = self.api_module
+        if mod is None:
+            return None
+        if not hasattr(mod, "NODE_SHELF"):
+            return None
+        return mod.NODE_SHELF
+
+    @property
+    def api_module(self):
+        return getattr(self, "_api_module", None)
+
+    def _remove_api_module(self):
+        if self.api_module is not None:
+            del sys.modules[self.api_module.__name__]
+            del self._api_module  # optional, just to drop the local name
+            gc.collect()
+
+    @api_module.setter
+    def api_module(self, value):
+        if not isinstance(value, types.ModuleType):
+            raise ValueError("api_module must be a module")
+        self._remove_api_module()
+
+        self._api_module = value
+        sys.modules[self._api_module.__name__] = self._api_module
+        # reload the module
+        try:
+            importlib.reload(self._api_module)
+        except ModuleNotFoundError:
+            pass
 
     async def loop(self):
         """This method is called in a loop every <self.delay> seconds ."""
+
+    def cleanup(self):
+        self._remove_api_module()
+        super().cleanup()
