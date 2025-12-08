@@ -15,6 +15,7 @@ import json
 from functools import wraps
 import inspect
 from pathlib import Path
+import tempfile
 from urllib.parse import urlparse
 from .apiparser import SchemaParser
 import re
@@ -84,7 +85,7 @@ class OpenapiWorkerConfig(ExternalWorkerConfig):
     api_url: str = Field(default="")
     bearer_token: str = Field(default="")
 
-    additional_headers: dict = Field(default={})
+    additional_headers: dict = Field(default_factory=dict)
 
 
 class OpenapiWorker(FuncNodesExternalWorker):
@@ -99,13 +100,22 @@ class OpenapiWorker(FuncNodesExternalWorker):
 
     def post_config_update(self):
         if self.config.schema_url:
+            if self.data_path is None:
+                self.data_path = Path(tempfile.mkdtemp(prefix="funcnodes_openapi_"))
             if not self.config.api_url:
                 # no api url, use schema url parent folder
                 api_url = urlparse(self.config.schema_url)
                 path = Path(api_url.path).parent.as_posix()
                 self.config.api_url = api_url.scheme + "://" + api_url.netloc + path
-            # download the schema yan be json or yaml
-            response = requests.get(self.config.schema_url)
+            # download the schema can be json or yaml
+            
+            try:
+                response = requests.get(self.config.schema_url)
+            except Exception:
+                response = None
+
+            if response is None:
+                raise ValueError(f"Failed to download schema from {self.config.schema_url}")
 
             schema = None
             try:
@@ -121,15 +131,14 @@ class OpenapiWorker(FuncNodesExternalWorker):
                 raise ValueError(
                     f"Failed to download schema from {self.config.schema_url}"
                 )
-            parser_data={
+            parser_data = {
                 "prefix": self.uuid,
                 "base_url": self.config.api_url,
-                "default_headers": {}, # will be filled by the parser
+                "default_headers": {},
             }
-            if self.config.bearer_token:
-                parser_data["default_headers"]["Authorization"] = f"Bearer {self.config.bearer_token}"
-           
-            code_str = SchemaParser(schema, **parser_data).get_code(formatting=False)
+            parser = SchemaParser(schema, **parser_data)
+            self.config.api_url = parser.base_url()
+            code_str = parser.get_code(formatting=False)
             with open(self.data_path / "openapi_client.py", "w", encoding="utf-8") as f:
                 f.write(code_str)
             self._try_load_api_module()
@@ -144,6 +153,7 @@ class OpenapiWorker(FuncNodesExternalWorker):
             )
             exec(compile(code_str, mod.__name__ + ".py", "exec"), mod.__dict__)
             self.api_module = mod
+            self._apply_runtime_headers()
             self.emit("nodes_update")
         except Exception as exc:
             FUNCNODES_LOGGER.exception(exc)
@@ -179,6 +189,18 @@ class OpenapiWorker(FuncNodesExternalWorker):
             importlib.reload(self._api_module)
         except ModuleNotFoundError:
             pass
+
+    def _apply_runtime_headers(self):
+        mod = self.api_module
+        if mod is None:
+            return
+        try:
+            if hasattr(mod, "set_default_headers"):
+                mod.set_default_headers(self.config.additional_headers or {})
+            if hasattr(mod, "set_default_bearer_token"):
+                mod.set_default_bearer_token(self.config.bearer_token or None)
+        except Exception as exc:
+            FUNCNODES_LOGGER.exception(exc)
 
     async def loop(self):
         """This method is called in a loop every <self.delay> seconds ."""

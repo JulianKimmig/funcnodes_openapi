@@ -7,6 +7,8 @@ from typing import Any, Optional
 import subprocess
 import sys
 
+import yaml
+
 
 # ---------- helpers you already have ----------
 def _snake(name: str) -> str:
@@ -169,10 +171,11 @@ class SchemaParser:
         2) Append strongly-typed response wrappers + client functions.
         """
         generate(
-            json.dumps(self.schema_json),
+            yaml.dump(self.schema_json),
             output=file,
             output_model_type=DataModelType.PydanticV2BaseModel,
             field_constraints=True,
+            treat_dot_as_module=False,
         )
 
         parsed = self.parse_schema()
@@ -190,7 +193,8 @@ class SchemaParser:
             f.write("from asynctoolkit.defaults.http import HTTPTool\n\n")
             f.write(_RUNTIME_HELPERS)
             f.write(f"BASE_URL: str = '{self.base_url()}'\n")
-            f.write(f"DEFAULT_HEADERS: dict[str, str] = {self.default_headers!r}\n")
+            if self.default_headers:
+                f.write(f"set_default_headers({self.default_headers!r})\n")
 
             # emit per-operation wrappers + functions
             for m in parsed["methods"]:
@@ -517,7 +521,7 @@ class SchemaParser:
             "accept: Annotated[Optional[str], fn.InputMeta(name='accept', description='Override Accept header',hidden=True)] = None",
             "headers: Annotated[Optional[dict[str, str]], fn.InputMeta(name='headers', description='Request headers',hidden=True)] = None",
             "base_url: Annotated[Optional[str], fn.InputMeta(name='base_url', description='Base URL',hidden=True)] = None",
-            "timeout: Annotated[Optional[float], fn.InputMeta(name='timeout', description='Request timeout in seconds',hidden=True)] = None",
+            "request_timeout: Annotated[Optional[float], fn.InputMeta(name='request_timeout', description='Request timeout in seconds',hidden=True)] = None",
         ]
         if needs_bearer:
             args.append(
@@ -542,9 +546,12 @@ class SchemaParser:
             f"    request_headers.setdefault('Accept', '{default_accept}')"
         )
         if needs_bearer:
-            build_path_lines.append("if bearer_token:")
             build_path_lines.append(
-                "    request_headers['Authorization'] = f'Bearer {bearer_token}'"
+                "token = bearer_token if bearer_token is not None else DEFAULT_BEARER_TOKEN"
+            )
+            build_path_lines.append("if token and 'Authorization' not in request_headers:")
+            build_path_lines.append(
+                "    request_headers['Authorization'] = f'Bearer {token}'"
             )
         if req_model and req_media in ("application/json", "application/octet-stream"):
             build_path_lines.append(
@@ -617,7 +624,7 @@ class SchemaParser:
         fn.append(f"    method = '{method}'")
         fn += [f"    {line}" for line in build_path_lines]
         fn.append(
-            "    async with await HTTPTool().run(url=url, method=method, params=params, data=data, json=json_body, files=files, timeout=timeout, headers=request_headers, stream=stream_response) as resp:"
+            "    async with await HTTPTool().run(url=url, method=method, params=params, data=data, json=json_body, files=files, timeout=request_timeout, headers=request_headers, stream=stream_response) as resp:"
         )
         fn.append("        _status = await resp.status()")
         fn.append("        _headers = await resp.headers() or {}")
@@ -748,6 +755,18 @@ _RUNTIME_HELPERS = r"""
 class UnexpectedStatusError(RuntimeError):
     def __init__(self, method: str, url: str, status_code: int, body: str):
         super().__init__(f"Unexpected {method} {url} -> {status_code}: {body[:200]}")
+
+DEFAULT_HEADERS: dict[str, str] = {}
+DEFAULT_BEARER_TOKEN: str | None = None
+
+def set_default_headers(headers: Mapping[str, str] | None) -> None:
+    DEFAULT_HEADERS.clear()
+    if headers:
+        DEFAULT_HEADERS.update(headers)
+
+def set_default_bearer_token(token: str | None) -> None:
+    global DEFAULT_BEARER_TOKEN
+    DEFAULT_BEARER_TOKEN = token
 
 def _model_dump(obj: Any) -> Any:
     # Pydantic v2 / v1 compatibility
