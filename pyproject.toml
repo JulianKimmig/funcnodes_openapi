@@ -8,8 +8,11 @@ license = "AGPL-3.0"
 
 requires-python = ">=3.11"
 dependencies = [
+     "datamodel-code-generator>=0.35.0",
      "funcnodes>=1.0.0",
-    ]
+     "pydantic>=2.0.0",
+     "funcnodes-pydantic",
+]
 
 [[project.authors]]
 name = "Julian Kimmig"
@@ -24,9 +27,14 @@ download = "https://pypi.org/project/funcnodes-openapi/#files"
 
 [dependency-groups]
 dev = [
+    "fastapi>=0.121.0",
+    "pillow>=12.0.0",
     "pre-commit",
     "pytest",
     "pytest-funcnodes",
+    "python-multipart>=0.0.20",
+    "ruff>=0.14.4",
+    "uvicorn>=0.38.0",
 ]
 
 
@@ -34,6 +42,7 @@ dev = [
 [project.entry-points."funcnodes.module"]
 module = "funcnodes_openapi"
 shelf = "funcnodes_openapi:NODE_SHELF"
+external_worker = "funcnodes_openapi:FUNCNODES_WORKER_CLASSES"
 
 [build-system]
 requires = ["hatchling"]
@@ -41,8 +50,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/funcnodes_openapi"]
-
-[tool.uv.workspace]
-members = [
-    "*",
-]
