@@ -388,7 +388,7 @@
                     "Media"
                 ],
                 "summary": "Placeholder Image",
-                "description": "Return a solid-color PNG (1×1 pixel) useful for testing binary downloads.",
+                "description": "Return a solid-color PNG (100×100 pixel) useful for testing binary downloads.",
                 "operationId": "placeholder_image_media_placeholder_get",
                 "security": [
                     {
